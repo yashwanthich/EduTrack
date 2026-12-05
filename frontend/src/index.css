@@ -1,0 +1,31 @@
+
+/* Global reset */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* Main page styles */
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  background-color: #f4f6fb;
+  color: #1e293b;
+}
+
+/* React root container */
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Remove default heading margins */
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
