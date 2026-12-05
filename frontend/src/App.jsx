@@ -1,6 +1,8 @@
-
+﻿
 import { useEffect, useState } from 'react'
 import './App.css'
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
 function App() {
   const [students, setStudents] = useState([])
@@ -10,7 +12,7 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('')
   const [editingId, setEditingId] = useState(null)
 
-  // Admin authentication state
+  // Authentication
   const [token, setToken] = useState(() => localStorage.getItem('edutrack_token') || '')
   const [admin, setAdmin] = useState(() => {
     try {
@@ -19,11 +21,13 @@ function App() {
       return null
     }
   })
+
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginLoading, setLoginLoading] = useState(false)
 
+  // Student form
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -31,7 +35,7 @@ function App() {
     course: ''
   })
 
-  // Employee Management state
+  // Employee Management
   const [employeeForm, setEmployeeForm] = useState({
     name: '',
     email: '',
@@ -40,15 +44,14 @@ function App() {
   const [employeeMessage, setEmployeeMessage] = useState('')
   const [employeeError, setEmployeeError] = useState('')
   const [employeeLoading, setEmployeeLoading] = useState(false)
-  // Fetch students from backend
+
+  // Fetch students
   const fetchStudents = () => {
-    fetch('http://localhost:5000/api/students', {
+    fetch(`${API_BASE_URL}/api/students`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then((response) => {
-        if (!response.ok) {
-          throw new Error('Failed to fetch students')
-        }
+        if (!response.ok) throw new Error('Failed to fetch students')
         return response.json()
       })
       .then((data) => {
@@ -71,14 +74,14 @@ function App() {
     }
   }, [token, admin])
 
-  // Admin login
+  // Login
   const handleLogin = async (e) => {
     e.preventDefault()
     setLoginError('')
     setLoginLoading(true)
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/login', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -88,6 +91,7 @@ function App() {
       })
 
       const data = await response.json()
+
       if (!response.ok) {
         throw new Error(data.message || 'Login failed. Please try again.')
       }
@@ -104,7 +108,35 @@ function App() {
     }
   }
 
-  // Admin logout
+  // Login as shared Demo User
+  const handleDemoLogin = async () => {
+    setLoginError('')
+    setLoginLoading(true)
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/auth/demo-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Demo login failed.')
+      }
+
+      localStorage.setItem('edutrack_token', data.token)
+      localStorage.setItem('edutrack_admin', JSON.stringify(data.user))
+      setToken(data.token)
+      setAdmin(data.user)
+      setLoginPassword('')
+    } catch (err) {
+      setLoginError(err.message || 'Unable to connect to the server.')
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+  // Logout
   const handleLogout = () => {
     localStorage.removeItem('edutrack_token')
     localStorage.removeItem('edutrack_admin')
@@ -119,7 +151,7 @@ function App() {
     setLoginPassword('')
   }
 
-  // Create employee (Admin only)
+  // Create employee - Admin only
   const handleCreateEmployee = async (e) => {
     e.preventDefault()
     setEmployeeMessage('')
@@ -127,7 +159,7 @@ function App() {
     setEmployeeLoading(true)
 
     try {
-      const response = await fetch('http://localhost:5000/api/auth/employees', {
+      const response = await fetch(`${API_BASE_URL}/api/auth/employees`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -137,10 +169,7 @@ function App() {
       })
 
       const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to create employee')
-      }
+      if (!response.ok) throw new Error(data.message || 'Failed to create employee')
 
       setEmployeeMessage('Employee created successfully.')
       setEmployeeForm({ name: '', email: '', password: '' })
@@ -150,7 +179,8 @@ function App() {
       setEmployeeLoading(false)
     }
   }
-  // Handle form changes
+
+  // Handle student form changes
   const handleChange = (e) => {
     setForm({
       ...form,
@@ -163,10 +193,15 @@ function App() {
     e.preventDefault()
     setMessage('')
 
+    if (admin?.role === 'demo') {
+      setMessage('Demo accounts have read-only access.')
+      return
+    }
+
     try {
       const url = editingId
-        ? `http://localhost:5000/api/students/${editingId}`
-        : 'http://localhost:5000/api/students'
+        ? `${API_BASE_URL}/api/students/${editingId}`
+        : `${API_BASE_URL}/api/students`
 
       const response = await fetch(url, {
         method: editingId ? 'PUT' : 'POST',
@@ -178,27 +213,12 @@ function App() {
       })
 
       const data = await response.json()
+      if (!response.ok) throw new Error(data.message || 'Unable to save student')
 
-      if (!response.ok) {
-        throw new Error(data.message || 'Unable to save student')
-      }
-
-      setMessage(
-        editingId
-          ? 'Student updated successfully!'
-          : 'Student added successfully!'
-      )
-
-      setForm({
-        name: '',
-        email: '',
-        phone: '',
-        course: ''
-      })
-
+      setMessage(editingId ? 'Student updated successfully!' : 'Student added successfully!')
+      setForm({ name: '', email: '', phone: '', course: '' })
       setEditingId(null)
       fetchStudents()
-
     } catch (err) {
       setMessage(err.message)
     }
@@ -206,53 +226,38 @@ function App() {
 
   // Edit student
   const handleEdit = (student) => {
-    setEditingId(student.id)
+    if (admin?.role !== 'admin') return
 
+    setEditingId(student.id)
     setForm({
       name: student.name,
       email: student.email,
       phone: student.phone || '',
       course: student.course
     })
-
     setMessage('')
-
-    document.getElementById('add-student')?.scrollIntoView({
-      behavior: 'smooth'
-    })
+    document.getElementById('add-student')?.scrollIntoView({ behavior: 'smooth' })
   }
 
   // Delete student
   const handleDelete = async (id) => {
-    const confirmDelete = window.confirm(
-      'Are you sure you want to delete this student?'
-    )
+    if (admin?.role !== 'admin') return
 
+    const confirmDelete = window.confirm('Are you sure you want to delete this student?')
     if (!confirmDelete) return
 
     try {
-      const response = await fetch(
-        `http://localhost:5000/api/students/${id}`,
-        {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      )
+      const response = await fetch(`${API_BASE_URL}/api/students/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      })
 
       const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Unable to delete student')
-      }
+      if (!response.ok) throw new Error(data.message || 'Unable to delete student')
 
       setMessage('Student deleted successfully!')
-
-      if (editingId === id) {
-        handleCancel()
-      }
-
+      if (editingId === id) handleCancel()
       fetchStudents()
-
     } catch (err) {
       setMessage(err.message)
     }
@@ -261,27 +266,19 @@ function App() {
   // Cancel editing
   const handleCancel = () => {
     setEditingId(null)
-    setForm({
-      name: '',
-      email: '',
-      phone: '',
-      course: ''
-    })
+    setForm({ name: '', email: '', phone: '', course: '' })
     setMessage('')
   }
 
   // Dashboard calculations
-  const totalCourses = new Set(
-    students.map((student) => student.course)
-  ).size
+  const totalCourses = new Set(students.map((student) => student.course)).size
 
   const filteredStudents = students.filter((student) =>
-    student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    student.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    student.course.toLowerCase().includes(searchTerm.toLowerCase())
+    (student.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (student.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (student.course || '').toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  // Course distribution
   const courseCounts = students.reduce((counts, student) => {
     counts[student.course] = (counts[student.course] || 0) + 1
     return counts
@@ -291,18 +288,15 @@ function App() {
     .map(([course, count]) => ({
       course,
       count,
-      percentage: students.length
-        ? Math.round((count / students.length) * 100)
-        : 0
+      percentage: students.length ? Math.round((count / students.length) * 100) : 0
     }))
     .sort((a, b) => b.count - a.count)
 
-  // Latest student records
   const recentStudents = [...students]
     .sort((a, b) => b.id - a.id)
     .slice(0, 5)
 
-  // Show login page until an admin signs in
+  // Login page
   if (!token || !admin) {
     return (
       <div className="login-page">
@@ -310,7 +304,10 @@ function App() {
           <div className="login-brand-icon">E</div>
           <p className="login-eyebrow">STUDENT MANAGEMENT SYSTEM</p>
           <h1>Welcome to EduTrack</h1>
-          <p className="login-subtitle">Sign in with your Admin or Employee account to continue.</p>
+
+          <p className="login-subtitle">
+            Sign in with your Admin or Employee account, or explore using Demo Login.
+          </p>
 
           <form className="login-form" onSubmit={handleLogin}>
             <label htmlFor="admin-email">Email address</label>
@@ -341,15 +338,27 @@ function App() {
               {loginLoading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
-          <p className="login-footer">(c) 2026 EduTrack - Secure Admin Access</p>
+
+          <p className="login-subtitle">Want to explore EduTrack?</p>
+          <button
+            type="button"
+            className="login-button"
+            onClick={handleDemoLogin}
+            disabled={loginLoading}
+          >
+            {loginLoading ? 'Opening demo...' : 'Login as Demo'}
+          </button>
+
+          <p className="login-footer">(c) 2026 EduTrack - Demo Access</p>
         </div>
       </div>
     )
   }
+  const isDemo = admin.role === 'demo'
+  const isAdmin = admin.role === 'admin'
 
   return (
     <div className="app">
-
       {/* Top Header */}
       <header className="top-header">
         <div className="brand">
@@ -361,10 +370,18 @@ function App() {
         </div>
 
         <div className="admin-profile">
-          <div className="admin-avatar">{(admin.name || 'A').charAt(0).toUpperCase()}</div>
+          <div className="admin-avatar">
+            {(admin.name || 'A').charAt(0).toUpperCase()}
+          </div>
           <div>
-            <strong>{admin.name || 'Admin'}</strong>
-            <small>{admin.role === 'employee' ? 'Employee' : 'Administrator'}</small>
+            <strong>{admin.name || 'User'}</strong>
+            <small>
+              {admin.role === 'employee'
+                ? 'Employee'
+                : isDemo
+                  ? 'Demo User'
+                  : 'Administrator'}
+            </small>
           </div>
           <button type="button" className="logout-button" onClick={handleLogout}>
             Logout
@@ -373,34 +390,24 @@ function App() {
       </header>
 
       <div className="main-layout">
-
         {/* Sidebar */}
         <aside className="sidebar">
           <p className="menu-label">MAIN MENU</p>
-
           <nav>
-            <a href="#dashboard" className="nav-link active">
-              Dashboard
-            </a>
+            <a href="#dashboard" className="nav-link active">Dashboard</a>
 
-            <a href="#add-student" className="nav-link">
-              Add Student
-            </a>
+            {!isDemo && (
+              <a href="#add-student" className="nav-link">Add Student</a>
+            )}
 
-            <a href="#student-management" className="nav-link">
-              Students
-            </a>
+            <a href="#student-management" className="nav-link">Students</a>
+            <a href="#course-analytics" className="nav-link">Courses</a>
 
-            <a href="#course-analytics" className="nav-link">
-              Courses
-            </a>
-
-            {admin?.role === 'admin' && (
+            {isAdmin && (
               <a href="#employee-management" className="nav-link">
                 Employee Management
               </a>
             )}
-
           </nav>
 
           <div className="sidebar-bottom">
@@ -410,25 +417,28 @@ function App() {
           </div>
         </aside>
 
-        {/* Main Dashboard */}
+        {/* Dashboard */}
         <main className="dashboard-content">
-
-          {/* Welcome */}
           <section id="dashboard" className="welcome-section">
             <div>
               <p className="welcome-label">OVERVIEW</p>
-              <h2>Welcome back, {admin?.name || 'Admin'}!</h2>
-              <p>Here is what's happening with your students today.</p>
+              <h2>Welcome back, {admin.name || 'User'}!</h2>
+              <p>
+                {isDemo
+                  ? 'Explore student records and course information in read-only mode.'
+                  : "Here is what's happening with your students today."}
+              </p>
             </div>
 
-            <a href="#add-student" className="primary-link">
-              + Add New Student
-            </a>
+            {!isDemo && (
+              <a href="#add-student" className="primary-link">
+                + Add New Student
+              </a>
+            )}
           </section>
 
           {/* Statistics */}
           <section className="stats">
-
             <div className="stat-card">
               <div>
                 <p>Total Students</p>
@@ -456,18 +466,14 @@ function App() {
             <div className="stat-card">
               <div>
                 <p>System Status</p>
-                <h3 className="status-text">
-                  {error ? 'Offline' : 'Active'}
-                </h3>
+                <h3 className="status-text">{error ? 'Offline' : 'Active'}</h3>
                 <small>{error ? 'Connection issue' : 'Backend connected'}</small>
               </div>
             </div>
-
           </section>
 
           {/* Analytics */}
           <section className="analytics-grid">
-
             <div className="panel" id="course-analytics">
               <div className="panel-heading">
                 <div>
@@ -489,7 +495,6 @@ function App() {
                         <strong>{item.course}</strong>
                         <span>{item.count} students - {item.percentage}%</span>
                       </div>
-
                       <div className="progress-track">
                         <div
                           className="progress-fill"
@@ -506,25 +511,26 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <h3>Quick Actions</h3>
-                  <p>Manage your student records</p>
+                  <p>{isDemo ? 'Explore student records' : 'Manage your student records'}</p>
                 </div>
               </div>
 
-              <a href="#add-student" className="quick-action">
-                <span>
-                  <strong>Add Student</strong>
-                  <small>Register a new student</small>
-                </span>
-              </a>
+              {!isDemo && (
+                <a href="#add-student" className="quick-action">
+                  <span>
+                    <strong>Add Student</strong>
+                    <small>Register a new student</small>
+                  </span>
+                </a>
+              )}
 
               <a href="#student-management" className="quick-action">
                 <span>
                   <strong>View Students</strong>
-                  <small>Manage student records</small>
+                  <small>View student records</small>
                 </span>
               </a>
             </div>
-
           </section>
 
           {/* Recent Students */}
@@ -534,10 +540,7 @@ function App() {
                 <h3>Recent Students</h3>
                 <p>Latest student records in EduTrack</p>
               </div>
-
-              <a href="#student-management" className="view-all">
-                View All
-              </a>
+              <a href="#student-management" className="view-all">View All</a>
             </div>
 
             {loading ? (
@@ -551,90 +554,89 @@ function App() {
                     <div className="student-avatar">
                       {student.name.charAt(0).toUpperCase()}
                     </div>
-
                     <div className="recent-details">
                       <strong>{student.name}</strong>
                       <small>{student.email}</small>
                     </div>
-
-                    <span className="course-badge">
-                      {student.course}
-                    </span>
+                    <span className="course-badge">{student.course}</span>
                   </div>
                 ))}
               </div>
             )}
           </section>
 
-          {/* Add Student */}
-          <section className="panel form-panel" id="add-student">
-            <div className="panel-heading">
-              <div>
-                <h3>{editingId ? 'Edit Student' : 'Add New Student'}</h3>
-                <p>Enter student information below</p>
+          {/* Add Student - hidden from demo accounts */}
+          {!isDemo && (
+            <section className="panel form-panel" id="add-student">
+              <div className="panel-heading">
+                <div>
+                  <h3>{editingId ? 'Edit Student' : 'Add New Student'}</h3>
+                  <p>Enter student information below</p>
+                </div>
               </div>
-            </div>
 
-            <form className="student-form" onSubmit={handleSubmit}>
-              <input
-                type="text"
-                name="name"
-                placeholder="Student Name"
-                value={form.name}
-                onChange={handleChange}
-                required
-              />
+              <form className="student-form" onSubmit={handleSubmit}>
+                <input
+                  type="text"
+                  name="name"
+                  placeholder="Student Name"
+                  value={form.name}
+                  onChange={handleChange}
+                  required
+                />
+                <input
+                  type="email"
+                  name="email"
+                  placeholder="Email Address"
+                  value={form.email}
+                  onChange={handleChange}
+                  required
+                />
+                <input
+                  type="tel"
+                  name="phone"
+                  placeholder="Phone Number"
+                  value={form.phone}
+                  onChange={handleChange}
+                />
+                <input
+                  type="text"
+                  name="course"
+                  placeholder="Course Name"
+                  value={form.course}
+                  onChange={handleChange}
+                  required
+                />
 
-              <input
-                type="email"
-                name="email"
-                placeholder="Email Address"
-                value={form.email}
-                onChange={handleChange}
-                required
-              />
-
-              <input
-                type="tel"
-                name="phone"
-                placeholder="Phone Number"
-                value={form.phone}
-                onChange={handleChange}
-              />
-
-              <input
-                type="text"
-                name="course"
-                placeholder="Course Name"
-                value={form.course}
-                onChange={handleChange}
-                required
-              />
-
-              <button type="submit" className="submit-button">
-                {editingId ? 'Update Student' : 'Add Student'}
-              </button>
-
-              {editingId && (
-                <button
-                  type="button"
-                  className="cancel-button"
-                  onClick={handleCancel}
-                >
-                  Cancel
+                <button type="submit" className="submit-button">
+                  {editingId ? 'Update Student' : 'Add Student'}
                 </button>
-              )}
-            </form>
 
-            {message && <p className="form-message">{message}</p>}
-          </section>
+                {editingId && (
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={handleCancel}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </form>
+
+              {message && <p className="form-message">{message}</p>}
+            </section>
+          )}
 
           {/* Student Management */}
           <section className="panel table-panel" id="student-management">
             <div className="panel-heading">
               <div>
                 <h3>Student Management</h3>
-                <p>View, search, edit and delete student records</p>
+                <p>
+                  {isDemo
+                    ? 'View and search student records'
+                    : 'View, search, edit and delete student records'}
+                </p>
               </div>
             </div>
 
@@ -659,10 +661,9 @@ function App() {
                       <th>Email</th>
                       <th>Phone</th>
                       <th>Course</th>
-                      {admin?.role === 'admin' && <th>Actions</th>}
+                      {isAdmin && <th>Actions</th>}
                     </tr>
                   </thead>
-
                   <tbody>
                     {filteredStudents.map((student) => (
                       <tr key={student.id}>
@@ -671,27 +672,31 @@ function App() {
                         <td>{student.email}</td>
                         <td>{student.phone}</td>
                         <td>{student.course}</td>
-                        {admin?.role === 'admin' && (<td><button
-                            type="button"
-                            className="edit-button"
-                            onClick={() => handleEdit(student)}
-                          >
-                            Edit
-                          </button>
 
-                          <button
-                            type="button"
-                            className="delete-button"
-                            onClick={() => handleDelete(student.id)}
-                          >
-                            Delete
-                          </button></td>)}
+                        {isAdmin && (
+                          <td>
+                            <button
+                              type="button"
+                              className="edit-button"
+                              onClick={() => handleEdit(student)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="delete-button"
+                              onClick={() => handleDelete(student.id)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
 
                     {filteredStudents.length === 0 && (
                       <tr>
-                        <td colSpan={admin?.role === 'admin' ? 6 : 5}>No students found.</td>
+                        <td colSpan={isAdmin ? 6 : 5}>No students found.</td>
                       </tr>
                     )}
                   </tbody>
@@ -700,7 +705,8 @@ function App() {
             )}
           </section>
 
-          {admin?.role === 'admin' && (
+          {/* Employee Management - Admin only */}
+          {isAdmin && (
             <section id="employee-management" className="student-section">
               <h2>Employee Management</h2>
               <p>Create employee accounts for your organization.</p>
@@ -716,7 +722,6 @@ function App() {
                   })}
                   required
                 />
-
                 <input
                   type="email"
                   placeholder="Employee Email"
@@ -727,7 +732,6 @@ function App() {
                   })}
                   required
                 />
-
                 <input
                   type="password"
                   placeholder="Password (minimum 8 characters)"
@@ -739,7 +743,6 @@ function App() {
                   minLength={8}
                   required
                 />
-
                 <button type="submit" disabled={employeeLoading}>
                   {employeeLoading ? 'Creating...' : 'Create Employee'}
                 </button>
@@ -749,10 +752,10 @@ function App() {
               {employeeError && <p>{employeeError}</p>}
             </section>
           )}
+
           <footer className="footer">
             (c) 2026 EduTrack - Smart Student Management System
           </footer>
-
         </main>
       </div>
     </div>
@@ -760,5 +763,4 @@ function App() {
 }
 
 export default App
-
 

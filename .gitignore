@@ -17,3 +17,20 @@ frontend/src/*backup*.jsx
 frontend/frontend/
 frontend/src/App-before-*.jsx
 frontend/src/App-backup.jsx
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Database backups and certificates
+*.sql
+*.pem
+
+# Local dependencies and build files
+node_modules/
+dist/
+
+# Local backup files
+*-backup*
+*-before-*

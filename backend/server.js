@@ -20,6 +20,16 @@ const requireAdmin = (req, res, next) => {
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+
+// Block demo users from modifying student records
+const requireNonDemo = (req, res, next) => {
+  if (req.user.role === "demo") {
+    return res.status(403).json({
+      message: "Demo accounts have read-only access.",
+    });
+  }
+  next();
+};
 // Middleware
 app.use(cors());
 app.use(express.json());
@@ -78,7 +88,7 @@ app.get("/api/students/search", authenticateToken, async (req, res) => {
 });
 
 // POST - Register a new student (Login required)
-app.post("/api/students", authenticateToken, async (req, res) => {
+app.post("/api/students", authenticateToken, requireNonDemo, async (req, res) => {
   try {
     const { name, email, phone, course } = req.body;
 
