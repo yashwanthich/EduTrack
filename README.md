@@ -47,14 +47,14 @@ https://github.com/yashwanthich/EduTrack
 
 ## Local Installation
 
-### Clone repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/yashwanthich/EduTrack.git
 cd EduTrack
 ```
 
-### Backend setup
+### 2. Backend setup
 
 ```bash
 cd backend
@@ -64,7 +64,7 @@ npm start
 
 Configure your database credentials and JWT secret in a local `.env` file.
 
-### Frontend setup
+### 3. Frontend setup
 
 Open another terminal:
 
